@@ -1,4 +1,4 @@
-package My::CLI;
+package My::CLIMgr;
 
 use Mojo::Base 'Mojo::EventEmitter', -signatures;
 use Carp ();
@@ -13,6 +13,7 @@ has 'status'         => '';
 has 'handle'         => sub { \*STDIN };
 has 'terminate_cmds' => sub { [qw(exit quit)] };
 has 'ioloop'         => sub { Mojo::IOLoop->singleton };
+has 'log';
 
 Readonly my $CTRL_C             => 3;
 Readonly my $CTRL_D             => 4;
@@ -28,6 +29,7 @@ Readonly my $CLEAR_REST_OF_LINE => "\033[K";    # ANSI escape code to clear rest
 sub _term_setup ($self, $mode) {
   state $enabled = 0;
 
+  $self->log->debug("Setup terminal mode to '$mode'") if ref $self;
   if ($mode eq 'enable') {
     ReadMode $enabled = 4 unless $enabled;
     return $enabled;
@@ -64,7 +66,7 @@ sub draw_prompt ($self, @lines_before) {
 # STDIN/STDOUT-based CLI
 # no critic (ValuesAndExpressions::ProhibitCommaSeparatedStatements)
 
-sub start ($self) {
+sub start ($self, $app) {
   Carp::croak 'CLI is already running' if $self->{is_running};
   $self->{is_running} = 1;
 
@@ -72,8 +74,9 @@ sub start ($self) {
   $self->_term_setup('enable');    ## Setup terminal
 
   ## Handle input
-  my $handle = $self->handle;      ## IMPORTANT: must be copied before _term_setup()
-  $self->ioloop->reactor->io(
+  my $handle  = $self->handle;            ## IMPORTANT: must be copied before _term_setup()
+  my $reactor = $self->ioloop->reactor;
+  $reactor->io(
     $handle => sub ($reactor, $writable) {
       return if $writable;
       sysread($handle, my $input, 4096);    ## TODO: deal with eof
@@ -92,12 +95,10 @@ sub start ($self) {
         if ($code eq $NEW_LINE) {                                                 # Check for completed lines
           my $line = $self->{pending};
           $self->{pending} = '';
+          next unless length $line;
 
           $self->emit(line => $line);
-
-          return $self->stop if grep { $_ eq $line } $self->{terminate_cmds}->@*;
-
-          $self->draw_prompt() if length $line;
+          $self->draw_prompt();
           next;
         }
 
@@ -109,13 +110,17 @@ sub start ($self) {
     }
   );
 
-  $self->draw_prompt;    ## Draw initial prompt
+  # Watch only for readable events
+  $reactor->watch($handle, 1, 0);
 
+  $self->draw_prompt('** Ready to receive input');    ## Draw initial prompt
+
+  $self->log->info('CLIManager started...');
   return $self;
 }
 
 sub stop ($self) {
-  print "\r$CLEAR_REST_OF_LINE";    ## clear prompt line
+  print "\r$CLEAR_REST_OF_LINE";                      ## clear prompt line
 
   $self->{is_running} = 0;
   $self->_term_setup('disable');
@@ -124,3 +129,5 @@ sub stop ($self) {
 
   return $self;
 }
+
+1;
