@@ -1,18 +1,12 @@
 #!/usr/bin/env perl
 
-use Mojolicious::Lite -signatures;
+use Mojolicious::Commands;
+use IO::Interactive;
 
-use My::CLI;
+local $ENV{MOJO_MODE}      = $ENV{MOJO_MODE}      || 'production';
+local $ENV{MOJO_LOG_LEVEL} = $ENV{MOJO_LOG_LEVEL} || 'warn';
+local $ENV{MOJO_LOG_COLOR} = IO::Interactive::is_interactive() ? 1 : 0;
+local $|                   = 1;
+local @ARGV                = @ARGV ? @ARGV : ('daemon', '--silent');
 
-local $| = 1;
-my $loop = Mojo::IOLoop->singleton;
-
-my $cli = My::CLI->new(ioloop => $loop);
-$cli->on(line    => sub ($cli, $line) { $cli->draw_prompt("[you said] $line") });
-$cli->on(stopped => sub { say "[cln] connection terminated" });
-$cli->start;
-
-my $id = $loop->recurring(2 => sub { $cli->draw_prompt('[cln] Heartbeat received...') });
-$cli->on(stopped => sub { $loop->remove($id) });
-
-$loop->start;
+Mojolicious::Commands->start_app('My::App');
