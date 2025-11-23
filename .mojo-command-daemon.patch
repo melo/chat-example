@@ -1,0 +1,12 @@
+--- daemon.pm.orig	2025-11-22 20:39:43.257357503 +0000
++++ daemon.pm	2025-11-22 20:40:15.274604570 +0000
+@@ -19,7 +19,8 @@
+     'k|keep-alive-timeout=i' => sub { $daemon->keep_alive_timeout($_[1]) },
+     'l|listen=s'             => \my @listen,
+     'p|proxy:s'              => \my @proxy,
+-    'r|requests=i'           => sub { $daemon->max_requests($_[1]) };
++    'r|requests=i'           => sub { $daemon->max_requests($_[1]) },
++    's|silent'               => sub { $daemon->silent(1) };
+ 
+   $daemon->listen(\@listen) if @listen;
+   $daemon->reverse_proxy(1) if @proxy;
